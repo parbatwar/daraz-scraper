@@ -41,20 +41,49 @@ class DataCleaner:
             if pd.isna(price) or price == "N/A":
                 return None
             try:
-                cleaned = re.sub(r"[^\d.]", "", str(price))
-                return float(cleaned) if cleaned else None
+                # Remove Rs., commas, and spaces
+                cleaned = re.sub(r"[Rs.,\s]+", "", str(price))
+                # Remove any remaining non-numeric except decimal
+                cleaned = re.sub(r"[^\d.]", "", cleaned)
+
+                if not cleaned:
+                    return None
+
+                # Convert to float
+                value = float(cleaned)
+
+                # If price is very small (< 10), multiply by 1000
+                # Example: 0.599 -> 599, 1.296 -> 1296
+                if value < 10:
+                    # Try to remove decimal and convert
+                    cleaned_no_decimal = cleaned.replace(".", "")
+                    if cleaned_no_decimal:
+                        return float(cleaned_no_decimal)
+
+                return value
             except Exception:
                 return None
 
         self.df["price_clean"] = self.df["price"].apply(clean_price)
+
+        # Show sample prices
+        valid_prices = self.df["price_clean"].dropna()
+        if len(valid_prices) > 0:
+            sample = valid_prices.head(5).tolist()
+            logger.info(f"   Sample prices: {sample}")
+
         return self
 
     def clean_ratings(self):
         def clean_rating(rating):
             if pd.isna(rating) or rating == "N/A":
                 return None
-            match = re.search(r"(\d+\.?\d*)", str(rating))
-            return float(match.group(1)) if match else None
+            try:
+                # Extract number from "(216)" or "216"
+                match = re.search(r"(\d+)", str(rating))
+                return float(match.group(1)) if match else None
+            except Exception:
+                return None
 
         self.df["rating_clean"] = self.df["rating"].apply(clean_rating)
         return self
@@ -63,8 +92,12 @@ class DataCleaner:
         def clean_discount(discount):
             if pd.isna(discount) or discount == "N/A":
                 return None
-            match = re.search(r"(\d+)%", str(discount))
-            return int(match.group(1)) if match else None
+            try:
+                # Extract number from "40% Off" or "40%"
+                match = re.search(r"(\d+)%", str(discount))
+                return int(match.group(1)) if match else None
+            except Exception:
+                return None
 
         self.df["discount_clean"] = self.df["discount"].apply(clean_discount)
         return self
